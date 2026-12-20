@@ -12,6 +12,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/jahkeup/prometheus-moto-exporter/pkg/eventlog"
 	"github.com/jahkeup/prometheus-moto-exporter/pkg/gather"
 	"github.com/jahkeup/prometheus-moto-exporter/pkg/hnap"
 )
@@ -35,19 +36,26 @@ type serverRegistry interface {
 	prometheus.Registerer
 }
 
+// ServerConfig controls optional event-log collection.
+type ServerConfig struct {
+	EventLog          bool
+	EventLogStateFile string
+}
+
 type Server struct {
 	gatherer *gather.Gatherer
 
 	upstream   *upstreamMetrics
 	downstream *downstreamMetrics
 	device     *deviceMetrics
+	eventLog   *eventLogMetrics
 
 	meta *metaMetrics
 
 	registry serverRegistry
 }
 
-func NewServer(gatherer *gather.Gatherer) (*Server, error) {
+func NewServer(gatherer *gather.Gatherer, cfg ServerConfig) (*Server, error) {
 	s := &Server{
 		gatherer: gatherer,
 
@@ -55,6 +63,14 @@ func NewServer(gatherer *gather.Gatherer) (*Server, error) {
 		downstream: NewDownstreamMetrics(),
 		device:     NewDeviceMetrics(),
 		meta:       NewMetaMetrics(),
+	}
+
+	if cfg.EventLog {
+		tracker := eventlog.NewTracker(eventlog.TrackerConfig{StateFile: cfg.EventLogStateFile})
+		if err := tracker.Load(); err != nil {
+			logrus.WithError(err).Error("unable to load event log state; starting with empty in-memory counters")
+		}
+		s.eventLog = NewEventLogMetrics(tracker)
 	}
 
 	// Add the metrics to the default registerer, user can change this later if
@@ -87,6 +103,9 @@ func (s *Server) RegisterMetrics(reg serverRegistry) error {
 		s.downstream,
 		s.device,
 		s.meta,
+	}
+	if s.eventLog != nil {
+		groups = append(groups, s.eventLog)
 	}
 
 	for _, group := range groups {
@@ -127,6 +146,10 @@ func (s *Server) Collect() error {
 	}
 
 	s.device.RecordOne(collect)
+
+	if s.eventLog != nil {
+		s.eventLog.Record(collect.EventLog)
+	}
 
 	return nil
 }

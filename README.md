@@ -1,6 +1,6 @@
 # Prometheus Exporter for the MB8600 Modem
 
-This is a prometheus exporter written with the intention of exporting metrics for a Motorola MB8600 device.
+This is a prometheus exporter written with the intention of exporting metrics for Motorola MB8600, MB8611, and compatible HNAP devices.
 
 My device, as configured by the CableTown ISP service, has SNMP disabled. With SNMP disabled, I wanted another route to be able to collect these metrics.
 
@@ -36,13 +36,16 @@ Usage:
   prometheus-moto-exporter [flags]
 
 Flags:
-      --bind string       http server bind address (default "127.0.0.1:9731")
-      --debug             enable debug logging
-      --endpoint string   modem HNAP endpoint (default "https://192.168.100.1/HNAP1/")
-  -h, --help              help for prometheus-moto-exporter
-      --password string   modem HNAP password (default "motorola")
-      --username string   modem HNAP username (default "admin")
-  -v, --version           version for prometheus-moto-exporter
+      --bind string                    http server bind address (default "127.0.0.1:9731")
+      --debug                          enable debug logging
+      --endpoint string                modem HNAP endpoint (default "https://192.168.100.1/HNAP1/")
+      --event-log                      export DOCSIS event-log metrics from GetMotoStatusLog (default true)
+      --event-log-state-file string    optional JSON file used to persist event-log fingerprints and counters across restarts
+  -h, --help                           help for prometheus-moto-exporter
+      --interval duration              how often to login and collect metrics from the modem (default 30s)
+      --password string                modem HNAP password (default "motorola")
+      --username string                modem HNAP username (default "admin")
+  -v, --version                        version for prometheus-moto-exporter
 
 ```
 
@@ -132,6 +135,32 @@ moto_upstream_channel_symbol_rate{channel="1",channel_id="1",modulation="SC-QAM"
 moto_upstream_channel_symbol_rate{channel="2",channel_id="2",modulation="SC-QAM"} 5.12e+06
 moto_upstream_channel_symbol_rate{channel="3",channel_id="3",modulation="SC-QAM"} 5.12e+06
 moto_upstream_channel_symbol_rate{channel="4",channel_id="4",modulation="SC-QAM"} 5.12e+06
+```
+
+### DOCSIS event log
+
+On firmware that implements `GetMotoStatusLog` (confirmed on the MB8611), the exporter also publishes de-duplicated DOCSIS event-log metrics. The log is fetched in the same `GetMultipleHNAPs` call as the channel metrics, so scraping it does not add an extra HNAP login.
+
+If a model or firmware omits `GetMotoStatusLog`, returns an empty list, or returns a non-OK result for that sub-call, the exporter logs the condition and continues exporting the existing downstream, upstream, and status metrics.
+
+Event-log collection is enabled by default. Pass `--event-log=false` to leave the new metrics unregistered. Counters are kept in memory by default; Prometheus treats a process restart as a counter reset. To keep fingerprints and cumulative counts across restarts, set `--event-log-state-file` (or `MOTO_EVENT_LOG_STATE_FILE`) to a writable JSON path.
+
+Labels stay bounded: `category` is one of `t3_timeout`, `t4_timeout`, `t2_timeout`, `rng_rsp_power`, `drw_violation`, `dbc_error`, `sync_timing`, `profile_change`, `cm_status`, `dhcp_or_time`, or `other`. `priority` is the syslog number from the modem row (`3` = Critical, `4` = Error, `5` = Warning, `6` = Notice) or `unknown`. Raw log messages and MAC addresses are never used as label values.
+
+``` text
+# HELP moto_event_log_events_total DOCSIS event log entries counted once per modem occurrence, labeled by category and syslog priority
+# TYPE moto_event_log_events_total counter
+moto_event_log_events_total{category="t3_timeout",priority="3"} 4
+moto_event_log_events_total{category="dbc_error",priority="4"} 2
+# HELP moto_event_log_buffer_entries entries of each category currently in the modem event-log buffer
+# TYPE moto_event_log_buffer_entries gauge
+moto_event_log_buffer_entries{category="t3_timeout"} 4
+# HELP moto_event_log_buffer_size entries currently in the modem event-log buffer
+# TYPE moto_event_log_buffer_size gauge
+moto_event_log_buffer_size 32
+# HELP moto_event_log_scrape_success 1 if the last collect decoded a supported GetMotoStatusLog response, otherwise 0
+# TYPE moto_event_log_scrape_success gauge
+moto_event_log_scrape_success 1
 ```
 
 ### What works

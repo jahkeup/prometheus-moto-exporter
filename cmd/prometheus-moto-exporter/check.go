@@ -51,7 +51,19 @@ func NewCheckCommand() *cobra.Command {
 			return err
 		}
 
-		srv, err := NewServer(gatherer)
+		eventLog, err := cmd.Flags().GetBool("event-log")
+		if err != nil {
+			return err
+		}
+		eventLogStateFile, err := cmd.Flags().GetString("event-log-state-file")
+		if err != nil {
+			return err
+		}
+
+		srv, err := NewServer(gatherer, ServerConfig{
+			EventLog:          eventLog,
+			EventLogStateFile: eventLogStateFile,
+		})
 		if err != nil {
 			return err
 		}

@@ -273,51 +273,7 @@ func (g *Gatherer) Gather() (*Collection, error) {
 		logrus.WithField("name", k).Tracef("%s", v)
 	}
 
-	var (
-		upstream       hnap.UpstreamChannelResponse
-		downstream     hnap.DownstreamChannelResponse
-		connection     hnap.HomeConnectionResponse
-		startup        hnap.MotoStatusStartupSequenceResponse
-		homeAddress    hnap.HomeAddressResponse
-		software       hnap.MotoStatusSoftwareResponse
-		connectionInfo hnap.MotoStatusConnectionInfoResponse
-	)
-
-	parses := map[string]interface{}{
-		hnap.GetMotoStatusDownstreamChannelInfo: &downstream,
-		hnap.GetMotoStatusUpstreamChannelInfo:   &upstream,
-		hnap.GetHomeAddress:                     &homeAddress,
-		hnap.GetMotoStatusSoftware:              &software,
-		hnap.GetMotoStatusConnectionInfo:        &connectionInfo,
-		hnap.GetHomeConnection:                  &connection,
-		hnap.GetMotoStatusStartupSequence:       &startup,
-	}
-
-	for name, binding := range parses {
-		data, err := response.GetJSON(name)
-		if err != nil {
-			return nil, fmt.Errorf("cannot fetch data: %w", err)
-		}
-		err = json.Unmarshal(data, binding)
-		if err != nil {
-			return nil, fmt.Errorf("cannot parse data: %w", err)
-		}
-	}
-
-	return &Collection{
-		Upstream:   upstream.Channels,
-		Downstream: downstream.Channels,
-
-		Online: connection.Online == hnap.Connected,
-
-		SoftwareVersion: software.SoftwareVersion,
-		SpecVersion:     software.SpecVersion,
-		HardwareVersion: software.HardwareVersion,
-		SerialNumber:    software.SerialNumber,
-
-		CustomerVersion: software.CustomerVersion,
-		BootFile:        startup.ConfigurationFileName,
-	}, nil
+	return collectionFromMultiple(response)
 }
 
 func (g *Gatherer) request(actionName, actionURI string, data io.Reader) (*http.Request, error) {

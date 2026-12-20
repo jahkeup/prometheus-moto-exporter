@@ -15,9 +15,10 @@ import (
 
 // TODO: read these in! Maybe use viper?
 const (
-	envEndpoint = "MOTO_ENDPOINT"
-	envUsername = "MOTO_USERNAME"
-	envPassword = "MOTO_PASSWORD"
+	envEndpoint          = "MOTO_ENDPOINT"
+	envUsername          = "MOTO_USERNAME"
+	envPassword          = "MOTO_PASSWORD"
+	envEventLogStateFile = "MOTO_EVENT_LOG_STATE_FILE"
 )
 
 func main() {
@@ -29,12 +30,14 @@ func main() {
 func App() *cobra.Command {
 
 	var (
-		logDebug bool
-		bindAddr string
-		endpoint string
-		username string
-		password string
-		interval time.Duration
+		logDebug          bool
+		bindAddr          string
+		endpoint          string
+		username          string
+		password          string
+		interval          time.Duration
+		eventLog          bool
+		eventLogStateFile string
 	)
 
 	cmd := &cobra.Command{
@@ -59,6 +62,8 @@ func App() *cobra.Command {
 	cmd.PersistentFlags().StringVar(&password, "password", "motorola", "modem HNAP password")
 
 	cmd.PersistentFlags().BoolVar(&logDebug, "debug", false, "enable debug logging")
+	cmd.PersistentFlags().BoolVar(&eventLog, "event-log", true, "export DOCSIS event-log metrics from GetMotoStatusLog")
+	cmd.PersistentFlags().StringVar(&eventLogStateFile, "event-log-state-file", "", "optional JSON file used to persist event-log fingerprints and counters across restarts")
 
 	var (
 		endpointURL *url.URL
@@ -78,6 +83,9 @@ func App() *cobra.Command {
 		}
 		if v := os.Getenv(envPassword); v != "" && !cmd.Flag("password").Changed {
 			password = os.Getenv(envPassword)
+		}
+		if v := os.Getenv(envEventLogStateFile); v != "" && !cmd.Flag("event-log-state-file").Changed {
+			eventLogStateFile = v
 		}
 
 		parsedEndpoint, err := url.Parse(endpoint)
@@ -100,7 +108,10 @@ func App() *cobra.Command {
 			return err
 		}
 
-		server, err := NewServer(gatherer)
+		server, err := NewServer(gatherer, ServerConfig{
+			EventLog:          eventLog,
+			EventLogStateFile: eventLogStateFile,
+		})
 		if err != nil {
 			logrus.WithError(err).Error("unable to setup server")
 			return err

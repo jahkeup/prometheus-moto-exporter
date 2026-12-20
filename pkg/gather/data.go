@@ -1,6 +1,17 @@
 package gather
 
-import "github.com/jahkeup/prometheus-moto-exporter/pkg/hnap"
+import (
+	"github.com/jahkeup/prometheus-moto-exporter/pkg/eventlog"
+	"github.com/jahkeup/prometheus-moto-exporter/pkg/hnap"
+)
+
+// EventLog is the optional GetMotoStatusLog scrape result. Available is false
+// when the modem omitted the action, returned a non-OK result, or sent a
+// payload that could not be decoded.
+type EventLog struct {
+	Available bool
+	Entries   []eventlog.Entry
+}
 
 type Collection struct {
 	Upstream   []hnap.UpstreamInfo
@@ -15,4 +26,6 @@ type Collection struct {
 
 	BootFile        string
 	CustomerVersion string
+
+	EventLog EventLog
 }
