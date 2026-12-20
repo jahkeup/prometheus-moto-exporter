@@ -48,6 +48,10 @@ services:
       - "--username=admin"
       - "--password=YOUR_ADMIN_PASSWORD"
       - "--interval=15m"
+      # Optional: persist event-log counters across container restarts.
+      # - "--event-log-state-file=/data/event-log-state.json"
+    # volumes:
+    #   - /share/moto-exporter:/data
 ```
 
 ### Why `--interval` matters here
